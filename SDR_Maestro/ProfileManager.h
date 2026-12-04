@@ -1,7 +1,7 @@
 //=============================================================================
 // File: ProfileManager.h
-// Commit: 11
-// Version: 0.3.0
+// Commit: 12
+// Version: 0.4.0
 //=============================================================================
 
 #ifndef PROFILE_MANAGER_H
@@ -13,12 +13,12 @@
 #include "Types.h"
 #include "Events.h"
 
-// Holds PROFILE_COUNT independent button layouts (profile 0 = OpenWebRX
-// default from OpenWebRXProfile.cpp, others start empty) and tracks which
-// one is currently active. ActionManager only ever asks for the active
-// profile's bindings via getAction(); the web config UI (WebConfigServer)
-// reads/writes specific profiles by index via getProfileAction() /
-// setProfileActions(), regardless of which one is active.
+// Holds PROFILE_COUNT independent button layouts (one per supported SDR
+// program - see DefaultProfiles.cpp) and tracks which one is currently
+// active. ActionManager only ever asks for the active profile's bindings
+// via getAction(); the web config UI (WebConfigServer) reads and writes
+// specific profiles by index via getProfileAction() / setProfileActions(),
+// regardless of which one is active.
 class ProfileManager
 {
 public:
@@ -30,7 +30,7 @@ public:
     uint8_t activeProfileIndex() const;
     void setActiveProfile(uint8_t profile);
 
-    // Display name for profile [0, PROFILE_COUNT).
+    // Display name for profile [0, PROFILE_COUNT), e.g. "SDR++".
     const char* profileName(uint8_t profile) const;
 
     // Read/write a specific profile's bindings (not necessarily the active
@@ -43,6 +43,10 @@ public:
         const KeyAction counterClockwise[],
         const KeyAction shortPress[],
         const KeyAction longPress[]);
+
+    // Throws away every stored customization for one profile and puts the
+    // compiled-in defaults back (web UI "Reset to defaults" button).
+    void resetProfileToDefaults(uint8_t profile);
 
 private:
     KeyAction clockwiseAction[PROFILE_COUNT][ENCODER_COUNT];

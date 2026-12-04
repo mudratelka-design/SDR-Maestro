@@ -1,7 +1,7 @@
 //=============================================================================
 // File: App.h
-// Commit: 11
-// Version: 0.3.0
+// Commit: 12
+// Version: 0.4.0
 //=============================================================================
 
 #ifndef APP_H
@@ -21,11 +21,19 @@ private:
     EncoderManager encoderManager;
     ButtonManager buttonManager;
 
+    // Edge-detection state for the buzzer signals.
+    bool previousBleConnected = false;
+    bool previousApActive = false;
+
     // Blocks for up to BOOT_PROFILE_SELECT_WINDOW_MS right after boot,
-    // watching for a short-press on any encoder to select that encoder's
-    // profile for this session. No press -> profile 0 (OpenWebRX) stays
-    // active, same as before this feature existed.
+    // watching the encoders for a profile pick:
+    //   short-press encoder N -> profile N
+    //   long-press  encoder N -> profile N + 5
+    // No press -> profile 0 stays active.
     void runBootProfileSelection();
+
+    // Drives the RGB status LED and fires the connect/AP-off beeps.
+    void updateStatusIndicators();
 };
 
 #endif

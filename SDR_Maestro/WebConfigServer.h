@@ -1,7 +1,7 @@
 //=============================================================================
 // File: WebConfigServer.h
-// Commit: 11
-// Version: 0.3.0
+// Commit: 12
+// Version: 0.4.0
 //=============================================================================
 
 #ifndef WEB_CONFIG_SERVER_H
@@ -26,6 +26,10 @@ public:
     void begin();
     void update();
 
+    // Used by the status LED and the shutdown beep in App.cpp.
+    bool isApActive() const;
+    uint8_t clientCount() const;
+
 private:
     WebServer server{80};
 
@@ -37,6 +41,7 @@ private:
     void handleActivate();
     void handleProfileGet();
     void handleProfileSave();
+    void handleProfileReset();
     void handleNotFound();
 
     void shutdownAP();

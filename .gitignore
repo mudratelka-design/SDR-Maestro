@@ -6,6 +6,8 @@
 
 # Arduino CLI
 /build/
+build/
+*.zip
 
 # PlatformIO
 .pio/

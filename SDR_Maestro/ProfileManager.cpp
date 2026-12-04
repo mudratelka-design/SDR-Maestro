@@ -1,55 +1,34 @@
 //=============================================================================
 // File: ProfileManager.cpp
-// Commit: 11
-// Version: 0.3.0
+// Commit: 12
+// Version: 0.4.0
 //=============================================================================
 
 #include "ProfileManager.h"
 
 #include <stdio.h>
 
-#include "OpenWebRXProfile.h"
+#include "DefaultProfiles.h"
 #include "StorageManager.h"
 #include "Logger.h"
 
 ProfileManager ProfileManagerInstance;
 
-namespace
-{
-    const char* PROFILE_NAMES[PROFILE_COUNT] =
-    {
-        "OpenWebRX", "Profile 2", "Profile 3", "Profile 4", "Profile 5"
-        // NOTE: this list is sized/written for PROFILE_COUNT == 5. If you
-        // change ENCODER_COUNT in Config.h, add/remove names to match.
-    };
-}
-
 void ProfileManager::begin()
 {
+    // Compiled-in defaults for every profile first...
     for (uint8_t p = 0; p < PROFILE_COUNT; p++)
     {
-        for (uint8_t e = 0; e < ENCODER_COUNT; e++)
-        {
-            clockwiseAction[p][e] = KeyAction{};
-            counterClockwiseAction[p][e] = KeyAction{};
-            shortPressAction[p][e] = KeyAction{};
-            longPressAction[p][e] = KeyAction{};
-        }
+        DefaultProfiles::load(
+            p,
+            clockwiseAction[p],
+            counterClockwiseAction[p],
+            shortPressAction[p],
+            longPressAction[p]);
     }
 
-    // Profile 0's compiled-in defaults (the working OpenWebRX example
-    // bindings). Loaded first so profile 0 behaves exactly as before this
-    // feature existed, unless it's since been customized via the web UI.
-    OpenWebRXProfile::load(
-        clockwiseAction[0],
-        counterClockwiseAction[0],
-        shortPressAction[0],
-        longPressAction[0]);
-
-    // Any web-UI customization saved to flash overrides the in-RAM values
-    // above, per profile, per encoder, per event - a field that was never
-    // saved is simply left at whatever it already was (KeyType::None, or
-    // the OpenWebRX default for profile 0).
+    // ...then overlay anything saved from the web config page. A binding
+    // that was never saved simply isn't found and keeps its default.
     for (uint8_t p = 0; p < PROFILE_COUNT; p++)
     {
         StorageManagerInstance.loadProfile(
@@ -110,19 +89,14 @@ void ProfileManager::setActiveProfile(uint8_t profile)
 
     activeProfile = profile;
 
-    char buf[48];
+    char buf[64];
     snprintf(buf, sizeof(buf), "Active profile set to %u (%s).", profile, profileName(profile));
     LoggerInstance.info(buf);
 }
 
 const char* ProfileManager::profileName(uint8_t profile) const
 {
-    if (profile >= PROFILE_COUNT)
-    {
-        return "?";
-    }
-
-    return PROFILE_NAMES[profile];
+    return DefaultProfiles::name(profile);
 }
 
 void ProfileManager::setProfileActions(
@@ -151,4 +125,25 @@ void ProfileManager::setProfileActions(
         counterClockwiseAction[profile],
         shortPressAction[profile],
         longPressAction[profile]);
+}
+
+void ProfileManager::resetProfileToDefaults(uint8_t profile)
+{
+    if (profile >= PROFILE_COUNT)
+    {
+        return;
+    }
+
+    StorageManagerInstance.clearProfile(profile);
+
+    DefaultProfiles::load(
+        profile,
+        clockwiseAction[profile],
+        counterClockwiseAction[profile],
+        shortPressAction[profile],
+        longPressAction[profile]);
+
+    char buf[64];
+    snprintf(buf, sizeof(buf), "Profile %u (%s) reset to defaults.", profile, profileName(profile));
+    LoggerInstance.info(buf);
 }

@@ -1,7 +1,7 @@
 //=============================================================================
 // File: BleHidKeyboard.h
-// Commit: 9
-// Version: 0.2.0
+// Commit: 12
+// Version: 0.4.0
 //=============================================================================
 //
 // Minimal, self-contained BLE HID keyboard + consumer-control (media key)
@@ -34,9 +34,15 @@
 
 class BLECharacteristic; // defined in the ESP32 core's bundled BLE library
 
-// Standard USB HID keyboard usage codes (Usage Page 0x07) - the subset used
-// by this project. Add more as needed; see the USB HID Usage Tables,
-// "Keyboard/Keypad Page (0x07)", for the full list.
+// Standard USB HID keyboard usage codes (Usage Page 0x07). These are the
+// same numbers for BLE HID and USB HID - the transport differs, the codes
+// do not - so both BleHidKeyboard and UsbHidTransport use this one table.
+//
+// Note on the "shifted" characters: a HID keyboard has no separate key for
+// '{'. The host produces '{' when it sees the '[' key WITH a shift
+// modifier. So LEFT_BRACE and LEFT_BRACKET are the same usage code 0x2F,
+// and the difference is entirely in the modifier byte - which is why
+// ActionCodec's KEY:LEFT_BRACE automatically adds SHIFT for you.
 namespace HidKey
 {
     // Modifier bits (OR together, pass as KeyAction::modifier)
@@ -55,8 +61,21 @@ namespace HidKey
     constexpr uint8_t BACKSPACE  = 0x2A;
     constexpr uint8_t TAB        = 0x2B;
     constexpr uint8_t SPACE      = 0x2C;
-    constexpr uint8_t MINUS      = 0x2D;
-    constexpr uint8_t EQUAL      = 0x2E;
+    constexpr uint8_t MINUS      = 0x2D;   // '-' , with SHIFT: '_'
+    constexpr uint8_t EQUAL      = 0x2E;   // '=' , with SHIFT: '+'
+
+    // Punctuation / bracket block (Usage Page 0x07, 0x2F-0x38)
+    constexpr uint8_t LEFT_BRACKET  = 0x2F;   // '[' , with SHIFT: '{'
+    constexpr uint8_t RIGHT_BRACKET = 0x30;   // ']' , with SHIFT: '}'
+    constexpr uint8_t BACKSLASH     = 0x31;   // '\' , with SHIFT: '|'
+    constexpr uint8_t SEMICOLON     = 0x33;   // ';' , with SHIFT: ':'
+    constexpr uint8_t APOSTROPHE    = 0x34;   // '\'', with SHIFT: '"'
+    constexpr uint8_t GRAVE         = 0x35;   // '`' , with SHIFT: '~'
+    constexpr uint8_t COMMA         = 0x36;   // ',' , with SHIFT: '<'
+    constexpr uint8_t PERIOD        = 0x37;   // '.' , with SHIFT: '>'
+    constexpr uint8_t SLASH         = 0x38;   // '/' , with SHIFT: '?'
+
+    constexpr uint8_t CAPS_LOCK = 0x39;
 
     constexpr uint8_t F1  = 0x3A;
     constexpr uint8_t F2  = 0x3B;
@@ -71,6 +90,10 @@ namespace HidKey
     constexpr uint8_t F11 = 0x44;
     constexpr uint8_t F12 = 0x45;
 
+    constexpr uint8_t PRINT_SCREEN = 0x46;
+    constexpr uint8_t SCROLL_LOCK  = 0x47;
+    constexpr uint8_t PAUSE        = 0x48;
+
     constexpr uint8_t INSERT     = 0x49;
     constexpr uint8_t HOME       = 0x4A;
     constexpr uint8_t PAGE_UP    = 0x4B;
@@ -83,20 +106,20 @@ namespace HidKey
     constexpr uint8_t DOWN_ARROW  = 0x51;
     constexpr uint8_t UP_ARROW    = 0x52;
 
-    // Converts a printable ASCII character ('a'-'z', 'A'-'Z', '0'-'9', ' ')
-    // into a KeyAction. Unsupported characters come back as KeyType::None -
-    // add more cases in BleHidKeyboard.cpp if you need punctuation this
-    // project doesn't use yet.
+    // Converts a printable ASCII character into a KeyAction, adding the
+    // SHIFT modifier automatically where the US layout needs it (so
+    // CHAR:{ , CHAR:} , CHAR:< , CHAR:> , CHAR:? etc. all work).
+    // Unsupported characters come back as KeyType::None.
     KeyAction fromChar(char c);
 }
 
-// Consumer-control (media key) usage codes (Usage Page 0x0C) - the subset
-// used by this project.
+// Consumer-control (media key) usage codes (Usage Page 0x0C).
 namespace HidMediaKey
 {
     constexpr uint8_t PLAY_PAUSE  = 0xCD;
     constexpr uint8_t NEXT_TRACK  = 0xB5;
     constexpr uint8_t PREV_TRACK  = 0xB6;
+    constexpr uint8_t STOP        = 0xB7;
     constexpr uint8_t MUTE        = 0xE2;
     constexpr uint8_t VOLUME_UP   = 0xE9;
     constexpr uint8_t VOLUME_DOWN = 0xEA;

@@ -1,7 +1,7 @@
 //=============================================================================
 // File: StorageManager.cpp
-// Commit: 11
-// Version: 0.3.0
+// Commit: 12
+// Version: 0.4.0
 //=============================================================================
 //
 // Each (profile, encoder, event) binding is stored under its own short NVS
@@ -91,5 +91,18 @@ void StorageManager::saveProfile(
         makeKey(key, sizeof(key), profile, 'w', e); saveAction(key, counterClockwise[e]);
         makeKey(key, sizeof(key), profile, 's', e); saveAction(key, shortPress[e]);
         makeKey(key, sizeof(key), profile, 'l', e); saveAction(key, longPress[e]);
+    }
+}
+
+void StorageManager::clearProfile(uint8_t profile)
+{
+    char key[8];
+
+    for (uint8_t e = 0; e < ENCODER_COUNT; e++)
+    {
+        makeKey(key, sizeof(key), profile, 'c', e); preferences.remove(key);
+        makeKey(key, sizeof(key), profile, 'w', e); preferences.remove(key);
+        makeKey(key, sizeof(key), profile, 's', e); preferences.remove(key);
+        makeKey(key, sizeof(key), profile, 'l', e); preferences.remove(key);
     }
 }

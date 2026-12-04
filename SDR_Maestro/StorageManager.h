@@ -1,7 +1,7 @@
 //=============================================================================
 // File: StorageManager.h
-// Commit: 11
-// Version: 0.3.0
+// Commit: 12
+// Version: 0.4.0
 //=============================================================================
 
 #ifndef STORAGE_MANAGER_H
@@ -39,6 +39,11 @@ public:
         const KeyAction counterClockwise[],
         const KeyAction shortPress[],
         const KeyAction longPress[]);
+
+    // Removes every saved binding for one profile, so that the next boot
+    // (and the in-RAM copy the caller refreshes) falls back to the
+    // compiled-in defaults from DefaultProfiles.cpp.
+    void clearProfile(uint8_t profile);
 
 private:
     Preferences preferences;

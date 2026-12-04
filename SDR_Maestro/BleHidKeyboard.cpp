@@ -1,7 +1,7 @@
 //=============================================================================
 // File: BleHidKeyboard.cpp
-// Commit: 9
-// Version: 0.2.0
+// Commit: 12
+// Version: 0.4.0
 //=============================================================================
 
 #include "BleHidKeyboard.h"
@@ -60,6 +60,55 @@ namespace
         0x81, 0x00,              //   INPUT (Data,Array,Abs)
         0xC0                     // END_COLLECTION
     };
+
+    // ASCII -> (usage code, needs shift) for everything that isn't a
+    // letter or a digit. Used by HidKey::fromChar so that CHAR:{ , CHAR:>
+    // and friends work in the web config page.
+    struct CharMapEntry
+    {
+        char    character;
+        uint8_t code;
+        bool    shift;
+    };
+
+    const CharMapEntry CHAR_MAP[] =
+    {
+        { ' ',  HidKey::SPACE,         false },
+        { '-',  HidKey::MINUS,         false },
+        { '_',  HidKey::MINUS,         true  },
+        { '=',  HidKey::EQUAL,         false },
+        { '+',  HidKey::EQUAL,         true  },
+        { '[',  HidKey::LEFT_BRACKET,  false },
+        { '{',  HidKey::LEFT_BRACKET,  true  },
+        { ']',  HidKey::RIGHT_BRACKET, false },
+        { '}',  HidKey::RIGHT_BRACKET, true  },
+        { '\\', HidKey::BACKSLASH,     false },
+        { '|',  HidKey::BACKSLASH,     true  },
+        { ';',  HidKey::SEMICOLON,     false },
+        { ':',  HidKey::SEMICOLON,     true  },
+        { '\'', HidKey::APOSTROPHE,    false },
+        { '"',  HidKey::APOSTROPHE,    true  },
+        { '`',  HidKey::GRAVE,         false },
+        { '~',  HidKey::GRAVE,         true  },
+        { ',',  HidKey::COMMA,         false },
+        { '<',  HidKey::COMMA,         true  },
+        { '.',  HidKey::PERIOD,        false },
+        { '>',  HidKey::PERIOD,        true  },
+        { '/',  HidKey::SLASH,         false },
+        { '?',  HidKey::SLASH,         true  },
+        { '!',  0x1E,                  true  },   // shift+1
+        { '@',  0x1F,                  true  },   // shift+2
+        { '#',  0x20,                  true  },   // shift+3
+        { '$',  0x21,                  true  },   // shift+4
+        { '%',  0x22,                  true  },   // shift+5
+        { '^',  0x23,                  true  },   // shift+6
+        { '&',  0x24,                  true  },   // shift+7
+        { '*',  0x25,                  true  },   // shift+8
+        { '(',  0x26,                  true  },   // shift+9
+        { ')',  0x27,                  true  },   // shift+0
+    };
+
+    constexpr size_t CHAR_MAP_COUNT = sizeof(CHAR_MAP) / sizeof(CHAR_MAP[0]);
 }
 
 // Bridges BLE connection events back onto the owning BleHidKeyboard.
@@ -96,9 +145,9 @@ void BleHidKeyboard::begin(const char* deviceName, const char* manufacturer, uin
     BLEHIDDevice* hid = new BLEHIDDevice(server);
 
     hid->manufacturer()->setValue(manufacturer);  // Fix: must create the characteristic via the
-                                                   // no-arg getter first; the single-arg setter
-                                                   // dereferences an uninitialized pointer and
-                                                   // causes a LoadProhibited boot crash.
+                                                  // no-arg getter first; the single-arg setter
+                                                  // dereferences an uninitialized pointer and
+                                                  // causes a LoadProhibited boot crash.
     hid->pnp(0x02, 0x303A, 0x0002, 0x0100); // 0x303A = Espressif's USB VID
     hid->hidInfo(0x00, 0x01);
 
@@ -174,29 +223,42 @@ KeyAction HidKey::fromChar(char c)
     {
         action.type = KeyType::Key;
         action.key = static_cast<uint8_t>(0x04 + (c - 'a'));
+        return action;
     }
-    else if (c >= 'A' && c <= 'Z')
+
+    if (c >= 'A' && c <= 'Z')
     {
         action.type = KeyType::Key;
         action.key = static_cast<uint8_t>(0x04 + (c - 'A'));
         action.modifier = LEFT_SHIFT;
+        return action;
     }
-    else if (c >= '1' && c <= '9')
+
+    if (c >= '1' && c <= '9')
     {
         action.type = KeyType::Key;
         action.key = static_cast<uint8_t>(0x1E + (c - '1'));
+        return action;
     }
-    else if (c == '0')
+
+    if (c == '0')
     {
         action.type = KeyType::Key;
         action.key = 0x27;
+        return action;
     }
-    else if (c == ' ')
-    {
-        action.type = KeyType::Key;
-        action.key = SPACE;
-    }
-    // Unsupported character: action.type stays KeyType::None.
 
+    for (size_t i = 0; i < CHAR_MAP_COUNT; i++)
+    {
+        if (CHAR_MAP[i].character == c)
+        {
+            action.type = KeyType::Key;
+            action.key = CHAR_MAP[i].code;
+            action.modifier = CHAR_MAP[i].shift ? LEFT_SHIFT : 0;
+            return action;
+        }
+    }
+
+    // Unsupported character: action.type stays KeyType::None.
     return action;
 }
