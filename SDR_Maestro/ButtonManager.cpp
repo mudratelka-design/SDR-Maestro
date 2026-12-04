@@ -1,7 +1,7 @@
 //=============================================================================
 // File: ButtonManager.cpp
-// Commit: 9
-// Version: 0.2.0
+// Commit: 13
+// Version: 0.5.0
 //=============================================================================
 //
 // A short press is only reported on release, and only if the long-press
@@ -15,6 +15,7 @@
 
 #include "Events.h"
 #include "Queue.h"
+#include "Settings.h"
 
 void ButtonManager::begin()
 {
@@ -60,6 +61,7 @@ void ButtonManager::update()
                     Event event;
                     event.encoder = i;
                     event.type = EventType::ButtonPressed;
+                    event.time = now;
 
                     EventQueue.push(event);
                 }
@@ -68,13 +70,14 @@ void ButtonManager::update()
 
         if (!state &&
             !longPressReported[i] &&
-            ((now - pressTime[i]) >= BUTTON_LONG_PRESS_MS))
+            ((now - pressTime[i]) >= SettingsInstance.get().longPressMs))
         {
             longPressReported[i] = true;
 
             Event event;
             event.encoder = i;
             event.type = EventType::ButtonLongPressed;
+            event.time = now;
 
             EventQueue.push(event);
         }

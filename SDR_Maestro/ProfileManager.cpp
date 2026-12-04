@@ -1,7 +1,7 @@
 //=============================================================================
 // File: ProfileManager.cpp
-// Commit: 12
-// Version: 0.4.0
+// Commit: 13
+// Version: 0.5.0
 //=============================================================================
 
 #include "ProfileManager.h"
@@ -14,65 +14,80 @@
 
 ProfileManager ProfileManagerInstance;
 
+namespace
+{
+    const Binding EMPTY_BINDING{};
+    const EncoderTuning DEFAULT_TUNING{};
+}
+
+void ProfileManager::loadDefaults(uint8_t profile)
+{
+    DefaultProfiles::load(profile, bindings[profile]);
+
+    for (uint8_t e = 0; e < ENCODER_COUNT; e++)
+    {
+        tunings[profile][e] = EncoderTuning{};
+    }
+}
+
 void ProfileManager::begin()
 {
-    // Compiled-in defaults for every profile first...
     for (uint8_t p = 0; p < PROFILE_COUNT; p++)
     {
-        DefaultProfiles::load(
-            p,
-            clockwiseAction[p],
-            counterClockwiseAction[p],
-            shortPressAction[p],
-            longPressAction[p]);
+        // Compiled-in defaults first, then anything saved from the web page.
+        loadDefaults(p);
+        StorageManagerInstance.loadProfile(p, bindings[p], tunings[p]);
     }
 
-    // ...then overlay anything saved from the web config page. A binding
-    // that was never saved simply isn't found and keeps its default.
-    for (uint8_t p = 0; p < PROFILE_COUNT; p++)
+    for (uint8_t m = 0; m < MACRO_COUNT; m++)
     {
-        StorageManagerInstance.loadProfile(
-            p,
-            clockwiseAction[p],
-            counterClockwiseAction[p],
-            shortPressAction[p],
-            longPressAction[p]);
+        macros[m] = Macro{};
     }
+    StorageManagerInstance.loadMacros(macros);
 
     activeProfile = 0;
 }
 
-KeyAction ProfileManager::getAction(uint8_t encoder, EventType eventType) const
+uint8_t ProfileManager::slotFor(EventType eventType)
 {
-    return getProfileAction(activeProfile, encoder, eventType);
+    switch (eventType)
+    {
+        case EventType::EncoderCounterClockwise: return SLOT_TURN_LEFT;
+        case EventType::EncoderClockwise:        return SLOT_TURN_RIGHT;
+        case EventType::ButtonPressed:           return SLOT_SHORT;
+        case EventType::ButtonLongPressed:       return SLOT_LONG;
+        default:                                 return EVENTS_PER_ENCODER;
+    }
 }
 
-KeyAction ProfileManager::getProfileAction(uint8_t profile, uint8_t encoder, EventType eventType) const
+const Binding& ProfileManager::getBinding(uint8_t encoder, EventType eventType) const
+{
+    return getProfileBinding(activeProfile, encoder, slotFor(eventType));
+}
+
+const EncoderTuning& ProfileManager::getTuning(uint8_t encoder) const
+{
+    return getProfileTuning(activeProfile, encoder);
+}
+
+const Binding& ProfileManager::getProfileBinding(uint8_t profile, uint8_t encoder, uint8_t slot) const
+{
+    if (profile >= PROFILE_COUNT || encoder >= ENCODER_COUNT || slot >= EVENTS_PER_ENCODER)
+    {
+        return EMPTY_BINDING;
+    }
+
+    return bindings[profile][encoder][slot];
+}
+
+const EncoderTuning& ProfileManager::getProfileTuning(uint8_t profile, uint8_t encoder) const
 {
     if (profile >= PROFILE_COUNT || encoder >= ENCODER_COUNT)
     {
-        return KeyAction{};
+        return DEFAULT_TUNING;
     }
 
-    switch (eventType)
-    {
-        case EventType::EncoderClockwise:
-            return clockwiseAction[profile][encoder];
-
-        case EventType::EncoderCounterClockwise:
-            return counterClockwiseAction[profile][encoder];
-
-        case EventType::ButtonPressed:
-            return shortPressAction[profile][encoder];
-
-        case EventType::ButtonLongPressed:
-            return longPressAction[profile][encoder];
-
-        case EventType::ButtonReleased:
-        case EventType::None:
-        default:
-            return KeyAction{};
-    }
+    return tunings[profile][encoder];
 }
 
 uint8_t ProfileManager::activeProfileIndex() const
@@ -99,32 +114,19 @@ const char* ProfileManager::profileName(uint8_t profile) const
     return DefaultProfiles::name(profile);
 }
 
-void ProfileManager::setProfileActions(
-    uint8_t profile,
-    const KeyAction clockwise[],
-    const KeyAction counterClockwise[],
-    const KeyAction shortPress[],
-    const KeyAction longPress[])
+void ProfileManager::setProfile(uint8_t profile,
+                                const Binding newBindings[ENCODER_COUNT][EVENTS_PER_ENCODER],
+                                const EncoderTuning newTunings[ENCODER_COUNT])
 {
     if (profile >= PROFILE_COUNT)
     {
         return;
     }
 
-    for (uint8_t e = 0; e < ENCODER_COUNT; e++)
-    {
-        clockwiseAction[profile][e] = clockwise[e];
-        counterClockwiseAction[profile][e] = counterClockwise[e];
-        shortPressAction[profile][e] = shortPress[e];
-        longPressAction[profile][e] = longPress[e];
-    }
+    memcpy(bindings[profile], newBindings, sizeof(bindings[profile]));
+    memcpy(tunings[profile], newTunings, sizeof(tunings[profile]));
 
-    StorageManagerInstance.saveProfile(
-        profile,
-        clockwiseAction[profile],
-        counterClockwiseAction[profile],
-        shortPressAction[profile],
-        longPressAction[profile]);
+    StorageManagerInstance.saveProfile(profile, bindings[profile], tunings[profile]);
 }
 
 void ProfileManager::resetProfileToDefaults(uint8_t profile)
@@ -135,15 +137,27 @@ void ProfileManager::resetProfileToDefaults(uint8_t profile)
     }
 
     StorageManagerInstance.clearProfile(profile);
-
-    DefaultProfiles::load(
-        profile,
-        clockwiseAction[profile],
-        counterClockwiseAction[profile],
-        shortPressAction[profile],
-        longPressAction[profile]);
+    loadDefaults(profile);
 
     char buf[64];
     snprintf(buf, sizeof(buf), "Profile %u (%s) reset to defaults.", profile, profileName(profile));
     LoggerInstance.info(buf);
+}
+
+const Macro& ProfileManager::getMacro(uint8_t index) const
+{
+    static const Macro EMPTY_MACRO{};
+
+    if (index >= MACRO_COUNT)
+    {
+        return EMPTY_MACRO;
+    }
+
+    return macros[index];
+}
+
+void ProfileManager::setMacros(const Macro newMacros[MACRO_COUNT])
+{
+    memcpy(macros, newMacros, sizeof(macros));
+    StorageManagerInstance.saveMacros(macros);
 }

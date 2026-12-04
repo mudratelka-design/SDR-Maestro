@@ -1,7 +1,7 @@
 //=============================================================================
 // File: StorageManager.h
-// Commit: 12
-// Version: 0.4.0
+// Commit: 13
+// Version: 0.5.0
 //=============================================================================
 
 #ifndef STORAGE_MANAGER_H
@@ -13,43 +13,46 @@
 #include "Config.h"
 #include "Types.h"
 
-// Persists per-profile button bindings to flash (NVS) via the Preferences
-// library, bundled with the ESP32 Arduino core - no external dependency.
-// Bindings are written only when saved from the web config page; anything
-// never saved simply isn't found on load, and the caller's existing value
-// (normally KeyType::None, or an OpenWebRXProfile default for profile 0)
-// is left alone.
+// Everything that survives a reboot lives here, in flash (NVS) via the
+// Preferences library bundled with the ESP32 core.
+//
+// Keys (namespace "sdrmaestro"):
+//   prof0 .. prof6   one blob per profile: 20 bindings + 5 encoder tunings
+//   macros           the macro table
+//   settings         DeviceSettings (see Settings.h)
+//   p0c3, p0w3, ...  OLD (v0.3-v0.4) per-binding 3-byte format. Read once
+//                    and converted automatically; removed on the next save.
 class StorageManager
 {
 public:
     void begin();
 
-    // Fills clockwise[]/counterClockwise[]/shortPress[]/longPress[] (each
-    // ENCODER_COUNT long) with whatever was saved for this profile.
-    void loadProfile(
-        uint8_t profile,
-        KeyAction clockwise[],
-        KeyAction counterClockwise[],
-        KeyAction shortPress[],
-        KeyAction longPress[]);
+    // Fills bindings/tunings with whatever was saved for this profile.
+    // Returns false (and leaves the arrays untouched) if nothing is saved.
+    bool loadProfile(uint8_t profile,
+                     Binding bindings[ENCODER_COUNT][EVENTS_PER_ENCODER],
+                     EncoderTuning tunings[ENCODER_COUNT]);
 
-    void saveProfile(
-        uint8_t profile,
-        const KeyAction clockwise[],
-        const KeyAction counterClockwise[],
-        const KeyAction shortPress[],
-        const KeyAction longPress[]);
+    void saveProfile(uint8_t profile,
+                     const Binding bindings[ENCODER_COUNT][EVENTS_PER_ENCODER],
+                     const EncoderTuning tunings[ENCODER_COUNT]);
 
-    // Removes every saved binding for one profile, so that the next boot
-    // (and the in-RAM copy the caller refreshes) falls back to the
-    // compiled-in defaults from DefaultProfiles.cpp.
+    // Removes every saved binding for one profile (back to defaults).
     void clearProfile(uint8_t profile);
+
+    bool loadMacros(Macro macros[MACRO_COUNT]);
+    void saveMacros(const Macro macros[MACRO_COUNT]);
+
+    // Generic helpers (used by SettingsManager).
+    size_t loadBlob(const char* key, void* data, size_t size);
+    void   saveBlob(const char* key, const void* data, size_t size);
+    void   removeKey(const char* key);
 
 private:
     Preferences preferences;
 
-    void loadAction(const char* key, KeyAction& action);
-    void saveAction(const char* key, const KeyAction& action);
+    bool loadLegacyProfile(uint8_t profile, Binding bindings[ENCODER_COUNT][EVENTS_PER_ENCODER]);
+    void removeLegacyProfile(uint8_t profile);
 };
 
 extern StorageManager StorageManagerInstance;

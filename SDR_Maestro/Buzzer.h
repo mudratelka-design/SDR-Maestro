@@ -1,20 +1,23 @@
 //=============================================================================
 // File: Buzzer.h
-// Commit: 12
-// Version: 0.4.0
+// Commit: 13
+// Version: 0.5.0
 //=============================================================================
 //
 // Non-blocking piezo beeper. Nothing here ever calls delay(): a request
-// like "three short beeps" is queued and then clocked out from update(),
-// so encoder turns are never missed while the device is chirping.
+// like "three short beeps" is queued and then clocked out from update().
 //
-// Signals used by this project (see App.cpp):
-//   N short beeps  - profile N is active (1 beep = profile 0 / default,
-//                    2 beeps = profile 2, 3 beeps = profile 3, ...)
+// Signals used by this project:
+//   N short beeps  - profile N-1 is active (1 beep = profile 0 / default)
 //   2 long beeps   - a BLE host has connected
 //   1 long beep    - the WiFi config AP has shut down
+//   2 short + 1 long - battery fell to the first warning level (50 %)
+//   3 long beeps   - battery fell to the second warning level (15 %)
+//   tiny click     - every turn / press, if "click" is on in Settings
 //
-// Wiring and the choice of GPIO21 / 4 kHz are explained in Config.h.
+// Volume (Commit 13): the tone is PWM. 100 % = 50 % duty (strongest
+// fundamental); lower volumes narrow the pulse. Frequency and volumes come
+// from Settings (web page), defaults from Config.h.
 //=============================================================================
 
 #ifndef BUZZER_H
@@ -31,6 +34,14 @@ public:
     void beepShort(uint8_t count);
     void beepLong(uint8_t count);
 
+    // Very short tick at the "click" volume - only if enabled in Settings,
+    // and only when nothing more important is playing.
+    void click();
+
+    // Plays a test beep at the given frequency and volume right away
+    // (web page "Test" button).
+    void test(uint16_t frequencyHz, uint8_t volumePercent);
+
     // True while a beep sequence is still playing or queued.
     bool isBusy() const;
 
@@ -40,9 +51,11 @@ private:
         uint8_t  count = 0;
         uint16_t onMs = 0;
         uint16_t offMs = 0;
+        uint8_t  volume = 100;
+        uint16_t frequency = 0;   // 0 = use Settings
     };
 
-    static constexpr uint8_t QueueCapacity = 6;
+    static constexpr uint8_t QueueCapacity = 8;
 
     Sequence queue[QueueCapacity];
     uint8_t  head = 0;
@@ -53,7 +66,10 @@ private:
     bool     toneOn = false;
     uint32_t nextChangeAt = 0;
 
-    void enqueue(uint8_t count, uint16_t onMs, uint16_t offMs);
+    bool     attached = false;
+    uint16_t attachedFrequency = 0;
+
+    void enqueue(uint8_t count, uint16_t onMs, uint16_t offMs, uint8_t volume, uint16_t frequency = 0);
     void startTone();
     void stopTone();
 };

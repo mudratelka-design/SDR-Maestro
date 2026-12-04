@@ -1,7 +1,7 @@
 //=============================================================================
 // File: DefaultProfiles.cpp
-// Commit: 12
-// Version: 0.4.0
+// Commit: 13
+// Version: 0.5.0
 //=============================================================================
 //
 // Starting layouts for all 7 profiles x 5 encoders x 4 events.
@@ -31,40 +31,59 @@
 //   key(HidKey::SOME_KEY, [modifier])  -> a specific HID keycode
 //   charKey('m')                       -> a character typed as-is
 //   media(HidMediaKey::SOME_KEY)       -> a consumer-control / media key
+//   wheel(+1 / -1)                     -> mouse wheel up / down one notch
 //   none()                             -> no action
+//
+// Anything richer (combos, macros, delays) is easiest to set up on the web
+// page; see ActionCodec.h for the text format.
 //=============================================================================
 
 #include "DefaultProfiles.h"
 
-#include "BleHidKeyboard.h"
+#include "HidCodes.h"
 
 namespace
 {
-    KeyAction key(uint8_t code, uint8_t modifier = 0)
+    Binding single(const ActionStep& step)
     {
-        KeyAction action;
-        action.type = KeyType::Key;
-        action.key = code;
-        action.modifier = modifier;
-        return action;
+        Binding binding;
+        binding.steps[0] = step;
+        return binding;
     }
 
-    KeyAction charKey(char c)
+    Binding key(uint8_t code, uint8_t modifier = 0)
     {
-        return HidKey::fromChar(c);
+        ActionStep step;
+        step.type = StepType::Combo;
+        step.keys[0] = code;
+        step.modifiers = modifier;
+        return single(step);
     }
 
-    KeyAction media(uint8_t code)
+    Binding charKey(char c)
     {
-        KeyAction action;
-        action.type = KeyType::MediaKey;
-        action.key = code;
-        return action;
+        return single(HidKey::fromChar(c));
     }
 
-    KeyAction none()
+    Binding media(uint16_t code)
     {
-        return KeyAction{};
+        ActionStep step;
+        step.type = StepType::Media;
+        step.setValue(code);
+        return single(step);
+    }
+
+    [[maybe_unused]] Binding wheel(int8_t notches)
+    {
+        ActionStep step;
+        step.type = StepType::Combo;
+        step.wheel = notches;
+        return single(step);
+    }
+
+    Binding none()
+    {
+        return Binding{};
     }
 
     const char* PROFILE_NAMES[PROFILE_COUNT] =
@@ -85,10 +104,10 @@ namespace
     // Only encoder 1 (tuning) differs from program to program.
     //-------------------------------------------------------------------------
     void applyCommonEncoders(
-        KeyAction clockwise[],
-        KeyAction counterClockwise[],
-        KeyAction shortPress[],
-        KeyAction longPress[])
+        Binding clockwise[],
+        Binding counterClockwise[],
+        Binding shortPress[],
+        Binding longPress[])
     {
         // Encoder #2 - Volume. Media keys, so this works in every program.
         clockwise[1]        = media(HidMediaKey::VOLUME_UP);
@@ -129,12 +148,30 @@ const char* DefaultProfiles::name(uint8_t profile)
     return PROFILE_NAMES[profile];
 }
 
-void DefaultProfiles::load(
+void DefaultProfiles::load(uint8_t profile, Binding bindings[ENCODER_COUNT][EVENTS_PER_ENCODER])
+{
+    Binding clockwise[ENCODER_COUNT];
+    Binding counterClockwise[ENCODER_COUNT];
+    Binding shortPress[ENCODER_COUNT];
+    Binding longPress[ENCODER_COUNT];
+
+    loadInto(profile, clockwise, counterClockwise, shortPress, longPress);
+
+    for (uint8_t e = 0; e < ENCODER_COUNT; e++)
+    {
+        bindings[e][SLOT_TURN_LEFT]  = counterClockwise[e];
+        bindings[e][SLOT_TURN_RIGHT] = clockwise[e];
+        bindings[e][SLOT_SHORT]      = shortPress[e];
+        bindings[e][SLOT_LONG]       = longPress[e];
+    }
+}
+
+void DefaultProfiles::loadInto(
     uint8_t profile,
-    KeyAction clockwise[],
-    KeyAction counterClockwise[],
-    KeyAction shortPress[],
-    KeyAction longPress[])
+    Binding clockwise[],
+    Binding counterClockwise[],
+    Binding shortPress[],
+    Binding longPress[])
 {
     for (uint8_t i = 0; i < ENCODER_COUNT; i++)
     {

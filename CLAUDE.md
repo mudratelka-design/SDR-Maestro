@@ -19,8 +19,11 @@ shortcuts); profiles exist for other SDR programs too.
 - Transport: **BLE HID** (main) + **USB HID via TinyUSB** (used automatically
   when a USB host is attached; falls back to BLE when unplugged)
 - Toolchain: **Arduino IDE**, ESP32 Arduino core **3.x**
-- Current firmware: **v0.4.1 (Commit 12a)**
-- Next change: **Commit 13 / v0.5.0**
+- Current firmware: **v0.5.0 (Commit 13)** — branch `claude/v0.5.0`
+  (v0.4.1 / Commit 12a imported unchanged on `claude/new-session-b0uczc`)
+- Next change: **Commit 14 / v0.6.0**
+- Sketch folder: **`SDR_Maestro/`** in the repo root (README, CHANGELOG,
+  LICENSE, CLAUDE.md stay in the root)
 
 ---
 
@@ -106,6 +109,14 @@ These are the owner's own words, lightly cleaned up. This is the work queue.
 
 ## 4. Open issues (check / fix first)
 
+> **Status after Commit 13 (v0.5.0):** items 1 and 3 are done; item 2 has a
+> fix that still needs testing on Windows hardware (core's NimBLE stack
+> starts with `sm_bonding = 0`; Commit 13 enables bonding + Secure
+> Connections and adds the keyboard LED output report — the host must
+> remove and re-pair the device). The battery, mouse, macros, turn speed,
+> debug click, key-map help and settings page from section 3 are all in
+> v0.5.0. Remaining from section 3: the OLED display (second branch).
+
 1. **Bracket characters `[ ] { }` — patch incomplete.**
    `BleHidKeyboard.h` got `LEFT_BRACKET = 0x2F`, `RIGHT_BRACKET = 0x30`, but the
    matching `else if` branches in `HidKey::fromChar()` in `BleHidKeyboard.cpp`
@@ -132,7 +143,7 @@ These are the owner's own words, lightly cleaned up. This is the work queue.
 | Flash Size | **16MB (128Mb)** |
 | Flash Mode | **QIO 80MHz** — flash is quad; OPI flash mode will not boot |
 | PSRAM | **OPI PSRAM** — R8 = octal PSRAM; QSPI here causes PSRAM errors / boot loops |
-| Partition Scheme | **Maximum APP (8MB No OTA)** (`max_app_8MB`); fallback "Huge APP (3MB No OTA/1MB SPIFFS)" |
+| Partition Scheme | **Huge APP (3MB No OTA/1MB SPIFFS)** (`huge_app`). Core 3.3.13 offers no "Maximum APP (8MB)" for ESP32S3 Dev Module; sketch is ~1.3 MB |
 | CPU Frequency | 240MHz (WiFi/BT) |
 | USB Mode | **USB-OTG (TinyUSB)** — needed for USB HID (since Commit 12) |
 | Upload Mode | UART0 / Hardware CDC |
@@ -225,6 +236,23 @@ Main modules (check the repo for the exact list):
 - `WebConfigServer` — WiFi AP + web page
 - `Logger`, buzzer, RGB status LED
 
+### Added in Commit 13 (v0.5.0)
+- `Settings.*` (web-editable `DeviceSettings`, NVS key `settings`),
+  `BatteryMonitor.*`, `HidCodes.*` (HidKey/HidMediaKey/HidMouse/report IDs).
+- `Types.h`: `ActionStep` (8 bytes: type, modifiers, 3 keys, mouse buttons,
+  wheel, pan; Media/Delay/Macro use a 16-bit value), `Binding` (4 steps),
+  `Macro` (name + 8 steps), `EncoderTuning`, `EventSlot` order
+  (turn left, turn right, short, long).
+- NVS keys: `prof0..prof6` (blob v2: bindings + tunings), `macros`,
+  `settings`; legacy `p<prof><c|w|s|l><enc>` 3-byte keys are read once and
+  removed on the next save.
+- BLE runs on the core's **NimBLE** stack in 3.3.x (S3). Bonds persist in
+  NVS (max 3).
+- Text format: see `ActionCodec.h` (`,` = sequence, `+` = together,
+  `CHAR:x` takes one literal char, even `,` or `+`).
+- Host unit test of the codec is easy: compile `ActionCodec.cpp`,
+  `HidCodes.cpp` with the core's `WString.cpp` and a tiny `Arduino.h` stub.
+
 ### Behaviour
 - **7 profiles:** 0 OpenWebRX (the verified layout), 1 SDRuno, 2 SDRangel,
   3 SDR++, 4 SDR Console, 5 HDSDR, 6 CubicSDR. Profiles 1–6 are consistent
@@ -236,9 +264,12 @@ Main modules (check the repo for the exact list):
   profiles 5–6; no press → profile 0. Leftover events are drained afterwards.
   The active profile is not saved across reboots (by design).
 - **Web config:** WiFi AP `SDR Maestro`, password `aaaaaaaa`,
-  open http://192.168.4.1/. Edit 5 encoders × 4 events per profile as text
-  fields, switch the active profile. The AP turns off 5 minutes after boot;
-  if a browser is still connected, it waits until that client disconnects.
+  open http://192.168.4.1/. Pages: Home, Profile edit (5 × 4 bindings +
+  turn speed), Macros, Settings, Key map – HELP. The AP turns off after
+  the configured minutes (default 5, 0 = never); if a browser is still
+  connected, it waits until that client disconnects.
+- **Keyboard layout:** codes are US-layout key positions; on a Slovak
+  layout punctuation differs (`[` → `ú`). Documented on the help page.
 - BLE name `SDR Maestro`; USB product "SDR Maestro".
 
 ---
@@ -255,6 +286,13 @@ Main modules (check the repo for the exact list):
 4. Silent BLE pairing (no PIN) is normal on Windows and Android.
 5. `Preferences::getBytes()` returns 0 when the key is missing — check the
    returned length.
+6. The core's BLE (NimBLE on S3 in 3.3.x) starts with bonding OFF. Windows
+   needs bonding for HID — always create `BLESecurity` with
+   `ESP_LE_AUTH_REQ_SC_BOND` + `ESP_IO_CAP_NONE`.
+7. Code called from a GPIO interrupt must be `IRAM_ATTR` and touch only
+   DRAM data (`DRAM_ATTR` for const tables) and registers (`REG_READ`) —
+   no `digitalRead()` — or it crashes while NVS writes to flash.
+8. Escape every value put into the web page's HTML (`CHAR:'` broke forms).
 
 ---
 
@@ -265,8 +303,19 @@ Main modules (check the repo for the exact list):
   ```
   arduino-cli core install esp32:esp32
   arduino-cli board details -b esp32:esp32:esp32s3   # check option names
-  arduino-cli compile --fqbn "esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM=opi,PartitionScheme=max_app_8MB,USBMode=default" SDR_Maestro
-  arduino-cli compile --fqbn "esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM=opi,PartitionScheme=max_app_8MB,USBMode=hwcdc" SDR_Maestro
+  arduino-cli compile --fqbn "esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM=opi,PartitionScheme=huge_app,USBMode=default" SDR_Maestro
+  arduino-cli compile --fqbn "esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM=opi,PartitionScheme=huge_app,USBMode=hwcdc" SDR_Maestro
+  ```
+- In the cloud container `downloads.arduino.cc` is blocked, but GitHub is
+  reachable: download arduino-cli from its GitHub release, the ESP32 index
+  from `raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`,
+  and the core zip / `esp-x32` toolchain / `esp32s3-libs` / esptool from
+  the GitHub URLs in that index; unpack them under
+  `~/.arduino15/packages/esp32/{hardware/esp32/<ver>,tools/<name>/<ver>}`.
+  Stub `~/.arduino15/package_index.json` (builtin + arduino:dfu-util tools,
+  empty dirs) and an empty `library_index.json`. ctags: a stub that prints
+  nothing is fine as long as the `.ino` only has `setup()` / `loop()`.
+  ```
   ```
 - If the real toolchain isn't available, at least syntax-check with stub
   headers for Arduino/BLE/WiFi/WebServer/Preferences/USB:

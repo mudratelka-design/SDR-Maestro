@@ -1,44 +1,69 @@
-# SDR Maestro — v0.4.0 (Commit 12)
+# SDR Maestro — v0.5.0 (Commit 13)
 
-Five-encoder BLE **and** USB HID controller for SDR software, on an
-ESP32-S3 N16R8. Twenty bindings per profile (5 encoders × turn left, turn
-right, short press, long press), seven profiles, all editable from a web
-page without re-flashing.
+Five-encoder **Bluetooth (BLE) and USB** controller for SDR software, on an
+ESP32-S3 N16R8. It acts as a **keyboard, media-key pad and mouse** at the
+same time. Twenty bindings per profile (5 encoders × turn left, turn right,
+short press, long press), seven profiles, eight macros, battery monitor —
+all editable from a web page without re-flashing.
 
-**No external libraries.** Everything comes from the ESP32 Arduino core you
-already have installed. In particular this project does **not** use
-`ESP32 BLE Keyboard` — that library has been unmaintained since 2021 and
-does not compile against core 3.x, which is the single most common build
-failure for projects like this. The replacement is `BleHidKeyboard.h/.cpp`,
-about 200 lines of HID glue on the core's own BLE stack.
+**No external libraries.** Everything comes from the ESP32 Arduino core
+(BLE, USB/HID, WiFi, WebServer, Preferences). In particular this project
+does **not** use `ESP32 BLE Keyboard` — unmaintained since 2021, it does not
+compile against core 3.x. `BleHidKeyboard.h/.cpp` replaces it.
+
+The sketch lives in the **`SDR_Maestro/`** folder — open
+`SDR_Maestro/SDR_Maestro.ino` in Arduino IDE.
+
+---
+
+## What's new in 0.5.0
+
+- **Windows 10/11 over Bluetooth** — bonding + Secure Connections added
+  (Windows paired before but ignored the keys). **After flashing, remove
+  "SDR Maestro" from Bluetooth devices on every PC / phone and pair again.**
+- **Mouse**: left / right / middle (wheel press) / back / forward buttons,
+  vertical and horizontal wheel — over BLE and USB.
+- **Combos and macros**: several keys and mouse buttons at once
+  (`CTRL+MOUSE:WHEEL_UP`), sequences (`CTRL+KEY:C, DELAY:50, CTRL+KEY:V`),
+  8 named macros usable on any encoder event.
+- **Turn speed** per encoder and profile (presses per click, clicks per
+  press, acceleration).
+- **Battery** on GPIO1: percentage shown on the PC / phone (BLE Battery
+  Service), warnings at 50 % and 15 %.
+- **Buzzer** at 1880 Hz with volume control, optional **debug click** on
+  every turn / press.
+- **Settings** page and a **Key map – HELP** page.
 
 ---
 
 ## Arduino IDE board settings
 
-Board: **ESP32S3 Dev Module**
+Board: **ESP32S3 Dev Module**, ESP32 Arduino core **3.x** (tested to compile
+with 3.3.13).
 
 | Setting | Value | Why |
 |---|---|---|
-| Flash Size | **16MB (128Mb)** | N16R8 has 16 MB. Leaving this at 4 MB silently breaks the partition table. |
-| Flash Mode | **QIO 80MHz** | The *flash* is Quad. Selecting OPI here bricks boot. |
+| Flash Size | **16MB (128Mb)** | N16R8 has 16 MB. |
+| Flash Mode | **QIO 80MHz** | The *flash* is Quad. OPI here will not boot. |
 | PSRAM | **OPI PSRAM** | The *PSRAM* is Octal (the "R8"). QSPI causes a boot loop. |
-| Partition Scheme | **Maximum APP (8MB No OTA)** | Single ~7.9 MB app, no OTA, no filesystem, NVS still present. Falls back to "Huge APP (3MB No OTA)". |
+| Partition Scheme | **Huge APP (3MB No OTA/1MB SPIFFS)** | The sketch is ~1.3 MB. (Newer cores don't offer "Maximum APP (8MB)" for ESP32S3 Dev Module; if yours does, it works too.) |
 | CPU Frequency | **240MHz (WiFi/BT)** | Needed for WiFi + BLE. |
-| **USB Mode** | **USB-OTG (TinyUSB)** | **Required for USB HID.** See below. |
-| Upload Mode | UART0 / Hardware CDC | Most forgiving. |
-| USB CDC On Boot | Enabled if you use the native USB port for Serial; Disabled if you use the UART-bridge port | |
+| **USB Mode** | **USB-OTG (TinyUSB)** | **Required for USB HID.** |
+| Upload Mode | UART0 / Hardware CDC | |
+| USB CDC On Boot | **Disabled** | Upload and Serial Monitor go through the UART-bridge port (CP2102/CH340). |
+
+Use the **UART-bridge USB port** for uploading and the Serial Monitor; the
+native USB port (GPIO19/20) is the HID keyboard/mouse.
 
 The first time you change Flash Size or partition scheme, do one upload with
 **Erase All Flash Before Sketch Upload = Enabled**, then turn it back off.
+(That also erases saved bindings, settings and Bluetooth pairings.)
 
 ### About USB Mode
 
-`USB-OTG (TinyUSB)` is the only mode in which an ESP32-S3 can present itself
-as a USB keyboard. If you leave it on `Hardware CDC and JTAG`, the sketch
-**still compiles and runs perfectly** — the USB HID half compiles out via
-`ARDUINO_USB_MODE` and everything goes over BLE. The web page and the serial
-log both tell you which build you're running.
+`USB-OTG (TinyUSB)` is the only mode in which an ESP32-S3 can be a USB
+keyboard/mouse. With `Hardware CDC and JTAG` the sketch **still compiles and
+runs** — the USB HID half compiles out and everything goes over Bluetooth.
 
 ---
 
@@ -53,24 +78,36 @@ log both tell you which build you're running.
 | Encoder 5 | A=12, B=13, button=18 |
 | Piezo buzzer | **21** |
 | Built-in RGB LED | **48** (some boards use 38) |
+| Battery voltage (ADC) | **1** (backup: 2) |
 
-Buzzer wiring — use a **passive** piezo, not a self-oscillating "active"
-buzzer (an active one ignores the frequency and just squawks):
+Go by the silkscreen label on the board ("21" = IO21).
+Do not use 0, 3, 45, 46 (strapping), 19/20 (native USB), 26–37
+(flash/PSRAM). Free: 2, 38, 39, 40, 41, 42, 47 (the future I²C OLED goes here).
+
+### Buzzer
+
+Passive piezo with a parallel LC tank (L = 752 mH, C = 9.52 nF →
+resonance ≈ **1880 Hz**, the default). Fine-tune the frequency by ear on
+the Settings page (Test beep button). A 150 Ω series resistor is optional.
 
 ```
-GPIO21 ---[ 150R ]--- piezo (+)
-                      piezo (-) --- GND
+GPIO21 ---[ 150R optional ]--- piezo (+)
+                               piezo (-) --- GND
 ```
 
-**Why 4 kHz:** human hearing is most sensitive around 3–4 kHz, and almost
-every small piezo disc has its mechanical resonance in the same band, so
-4 kHz is close to the loudest tone you can get for a given drive voltage.
-If your piezo is marked with a resonant frequency (2.048, 2.7, 3.1 or
-4.0 kHz are common), put that number in `BUZZER_FREQUENCY_HZ` instead — at
-resonance it will be dramatically louder.
+### Battery
 
-All pin choices live in `Config.h`. Set `BUZZER_ENABLED` or
-`RGB_LED_ENABLED` to `false` if you don't have that part fitted.
+One 18650 cell on a charger + 5 V boost + protection board.
+
+```
+cell B+ ---[100k]---+---[100k]--- GND
+                    |     (100 nF across the lower 100k)
+                  GPIO1
+```
+
+**Measure the cell (B+), never the 5 V output** — that reads 5 V the whole
+time the boost converter runs. Never connect B− straight to ground (the
+protection MOSFETs sit there).
 
 ---
 
@@ -86,29 +123,28 @@ All pin choices live in `Config.h`. Set `BUZZER_ENABLED` or
 | 5 | HDSDR | |
 | 6 | CubicSDR | |
 
-Only profile 0 uses keys known to be bound in the target application.
-Profiles 1–6 are deliberately consistent **starting points** — those
-programs ship few keyboard shortcuts, let you reassign them, or expect the
-mouse wheel for tuning, so there is no single "correct" layout to ship:
+Profiles 1–6 are consistent **starting points**:
 
-- **Encoder 1** — tuning / stepping (arrow keys, per program)
-- **Encoder 2** — volume via **media keys**, which work in every program
-  on every OS with no configuration at all
+- **Encoder 1** — tuning (arrow keys, per program)
+- **Encoder 2** — volume via **media keys** (works everywhere)
 - **Encoder 3** — Tab / Shift+Tab, Enter, Esc
 - **Encoder 4** — Page Up / Page Down, Home, End
 - **Encoder 5** — `]` `[` `}` `{`
 
-Edit any of them from the web page; defaults live in `DefaultProfiles.cpp`.
+Tip: SDR++ and several others tune with the **mouse wheel** — try
+`MOUSE:WHEEL_UP` / `MOUSE:WHEEL_DOWN` on encoder 1 (with the mouse pointer
+over the waterfall).
 
 ### Choosing a profile at boot
 
 Within **5 seconds** of power-on:
 
-- **short-press** encoder N → profile N (encoders 1–5 → profiles 0–4)
-- **long-press** encoder N → profile N+5 (encoders 1–2 → profiles 5–6)
+- **short-press** encoder N → profile N−1 (encoders 1–5 → profiles 0–4)
+- **long-press** encoder 1 or 2 → profile 5 or 6
 - no press → profile 0 (OpenWebRX)
 
-Any profile can also be activated at any time from the web page.
+The active profile is not remembered across reboots (by design). It can be
+switched any time from the web page.
 
 ---
 
@@ -117,45 +153,72 @@ Any profile can also be activated at any time from the web page.
 Join WiFi **`SDR Maestro`**, password **`aaaaaaaa`**, open
 **http://192.168.4.1/**.
 
-The AP shuts down 5 minutes after boot — unless a browser is still
-connected, in which case it waits for that client to disconnect first.
+The AP shuts down 5 minutes after boot (configurable, 0 = never) — unless a
+browser is still connected, then it waits for that client to disconnect.
 
-Each of the 20 boxes per profile takes one plain-text value:
+| Page | What |
+|---|---|
+| Home | output (USB / BLE), battery %, activate / edit profiles |
+| Profile (Edit) | 5 × 4 binding boxes + turn speed per encoder |
+| Macros | 8 macros, each a name + up to 8 steps |
+| Settings | buzzer, debug click, battery, encoders, AP timeout, LED, USB |
+| Key map – HELP | every key / character / media / mouse name with HID codes |
+
+### Binding format
+
+Each box holds **steps separated by commas** (played one after another);
+inside a step, parts joined with **`+`** are pressed **together**.
 
 | Form | Example |
 |---|---|
 | Nothing | `NONE` or blank |
-| Named key | `KEY:PAGE_UP` |
-| Named key + modifiers | `KEY:TAB+SHIFT`, `KEY:F5+CTRL+ALT` |
-| Literal character | `CHAR:m`, `CHAR:{`, `CHAR:>` |
+| Named key | `KEY:PAGE_UP` (or just `PAGE_UP`) |
+| Key + modifiers | `KEY:TAB+SHIFT`, `CTRL+KEY:C`, `CTRL+ALT+KEY:DELETE` |
+| Several keys at once | `KEY:A+KEY:B` (up to 3 keys + modifiers) |
+| Literal character | `CHAR:m`, `CHAR:{`, `CHAR:,` |
 | Media key | `MEDIA:VOLUME_UP` |
-| Raw hex code | `KEY:0x29`, `MEDIA:0xE9` |
+| Mouse | `MOUSE:LEFT`, `MOUSE:BACK`, `MOUSE:WHEEL_UP`, `CTRL+MOUSE:WHEEL_DOWN` |
+| Pause | `DELAY:100` (ms, max 5000) |
+| Macro | `MACRO:1` … `MACRO:8` |
+| Sequence | `CTRL+KEY:C, DELAY:50, CTRL+KEY:V` (max 4 steps per box) |
+| Raw code | `KEY:0x29`, `MEDIA:0xE9` |
 
-**Column order:** Encoder │ Turn Left │ Turn Right │ Short Press │ Long Press.
+Modifiers: `SHIFT` `CTRL` `ALT` `GUI` (`WIN`) `RSHIFT` `RCTRL` `RALT` `RGUI`.
+Mouse: `LEFT` `RIGHT` `MIDDLE` `BACK` `FORWARD` `WHEEL_UP` `WHEEL_DOWN`
+`WHEEL_LEFT` `WHEEL_RIGHT`. The full list is on the **Key map – HELP** page.
 
-**Available key names** (also listed at the bottom of the page):
+A box that can't be understood is marked red and **nothing is saved** until
+it's fixed.
 
-- Navigation — `UP_ARROW` `DOWN_ARROW` `LEFT_ARROW` `RIGHT_ARROW`
-  `PAGE_UP` `PAGE_DOWN` `HOME` `END` `INSERT` `DELETE`
-- Brackets/braces — `LEFT_BRACKET` `[` · `RIGHT_BRACKET` `]` ·
-  `LEFT_BRACE` `{` · `RIGHT_BRACE` `}` · `LESS_THAN` `<` ·
-  `GREATER_THAN` `>`
-- Other punctuation — `COMMA` `PERIOD` `SLASH` `BACKSLASH` `SEMICOLON`
-  `APOSTROPHE` `GRAVE` `MINUS` `EQUAL` `PLUS` `UNDERSCORE` `COLON`
-  `QUESTION` `PIPE` `TILDE`
-- Editing — `ENTER` `ESC` `TAB` `SPACE` `BACKSPACE` `CAPS_LOCK`
-  `PRINT_SCREEN` `SCROLL_LOCK` `PAUSE`
-- Function keys — `F1` … `F12`
-- Media — `VOLUME_UP` `VOLUME_DOWN` `MUTE` `PLAY_PAUSE` `STOP`
-  `NEXT_TRACK` `PREV_TRACK`
-- Modifiers — `SHIFT` `CTRL` `ALT` `GUI` `RSHIFT` `RCTRL` `RALT` `RGUI`
+**Keyboard layout:** the device sends key *positions* of a **US English**
+keyboard. Letters, digits, arrows, F-keys etc. work with any layout, but
+punctuation follows the layout set on the computer — with a Slovak layout
+`KEY:LEFT_BRACKET` types `ú`. Add *English (US)* as a second input language
+if your SDR program needs bracket shortcuts.
 
-A HID keyboard has no separate `{` key: the host produces `{` from the `[`
-key plus Shift. `KEY:LEFT_BRACE` handles that for you, and so does
-`CHAR:{`.
+### Turn speed (per encoder, per profile)
 
-Each profile page also has a **Reset to defaults** button, which erases
-that profile's saved bindings from flash.
+- **Presses per click** — ×1…×20 presses per detent (bigger tuning steps)
+- **Clicks per press** — 1…10 detents needed for one press (finer, slower)
+- **Acceleration** — fast turning sends 2× / 4× as many presses
+- "copy to all profiles" checkbox applies the values everywhere
+
+---
+
+## Battery
+
+- Measured every 0.5 s (16 samples averaged, smoothed), converted to % with
+  an 18650 curve (4.20 V = 100 %, 3.30 V = 0 %).
+- Reported over **Bluetooth** with the standard Battery Service — Windows
+  and Android show the % next to "SDR Maestro". Over USB a battery report
+  is sent too (Linux shows it; Windows/Android ignore it).
+- **Warnings** at **50 %** (2 short + 1 long beep) and **15 %** (3 long
+  beeps), each with an immediate Bluetooth battery update. Levels, beep and
+  divider calibration are on the Settings page. 5 % hysteresis, so it does
+  not repeat while the level hovers.
+- No cell connected (USB power only) → shown as "no battery detected", no
+  warnings.
+- While charging the voltage (and %) reads higher than the real charge.
 
 ---
 
@@ -163,11 +226,13 @@ that profile's saved bindings from flash.
 
 Both interfaces run at once.
 
-- **USB host attached** → key presses go out over USB HID
-- **cable unplugged** → immediately back to BLE, no re-pairing, no reboot
+- **USB host attached** → output goes over USB HID
+- **cable unplugged** → immediately back to BLE, no re-pairing
 
-A plain USB charger doesn't enumerate as a host, so it won't hijack the
-output. Set `USB_HID_AUTO_SWITCH = false` in `Config.h` to always use BLE.
+A plain USB charger doesn't enumerate as a host. Untick "Use USB…" on the
+Settings page to always use Bluetooth.
+
+The ESP32 remembers up to **3** Bluetooth hosts.
 
 ---
 
@@ -177,55 +242,51 @@ output. Set `USB_HID_AUTO_SWITCH = false` in `Config.h` to always use BLE.
 |---|---|
 | 1 short beep | Profile 0 (default) active |
 | 2 short beeps | Profile 1 active |
-| 3 short beeps | Profile 2 active |
 | … | one beep per profile number, plus one |
 | **2 long beeps** | A BLE host connected |
 | **1 long beep** | The WiFi config AP shut down |
-
-Beeps are non-blocking — nothing in the input path stalls while the device
-is chirping.
+| **2 short + 1 long** | Battery at the first warning level (50 %) |
+| **3 long beeps** | Battery at the second warning level (15 %) |
+| tiny click | every turn / press — only with "Debug click" on (Settings) |
 
 ---
 
 ## RGB LED status
 
-Exactly one status shows at a time, highest priority first:
-
 | Priority | LED | Meaning |
 |---|---|---|
-| 1 | **Red, blinking** | USB host attached — output is going over USB HID |
+| 1 | **Red, blinking** | USB host attached — output goes over USB HID |
 | 2 | **Blue, steady** | BLE host connected |
 | 3 | **Green, steady** | A client is connected to the config AP |
 | 4 | **Green, blinking** | Config AP is up, waiting for a client |
 | 5 | **Blue, blinking** | AP is off; BLE advertising and waiting |
 
-Blue-steady outranks both green states, as specified. Blue-blinking can
-only appear once the AP has shut down, which falls out of this ordering
-automatically. Red outranks blue because when the cable is in, USB is the
-transport actually carrying your key presses.
-
 ---
 
-## File map
+## File map (`SDR_Maestro/`)
 
 | File | Role |
 |---|---|
 | `SDR_Maestro.ino` | setup/loop only |
 | `App.*` | Boot sequence, main loop, boot profile selection, status/beep edges |
-| `Config.h` | **Every pin, timing and tunable in one place** |
+| `Config.h` | Pins, sizes and **factory defaults** of every setting |
+| `Settings.*` | Web-editable device settings (stored in flash) |
 | `DefaultProfiles.*` | Compiled-in layout for all 7 profiles |
-| `ProfileManager.*` | Holds the 7 layouts in RAM, tracks the active one |
-| `StorageManager.*` | NVS persistence (Preferences) |
-| `ActionCodec.*` | The `KEY:…` / `CHAR:…` / `MEDIA:…` text format |
-| `WebConfigServer.*` | AP + web UI |
-| `HIDManager.*` | Chooses USB vs BLE per key press |
-| `BleHidKeyboard.*` | BLE HID keyboard + media keys |
-| `UsbHidTransport.*` | USB HID keyboard + media keys (TinyUSB) |
-| `EncoderManager.*` | Quadrature decoding |
+| `ProfileManager.*` | Profiles, turn tuning and macros in RAM; active profile |
+| `StorageManager.*` | NVS persistence (Preferences); converts v0.4 bindings |
+| `ActionCodec.*` | The `KEY:…` / `CHAR:…` / `MOUSE:…` / `MACRO:…` text format |
+| `WebConfigServer.*` | AP + web pages |
+| `HIDManager.*` | USB vs BLE routing, plays bindings and macros |
+| `HidCodes.*` | Key / media / mouse codes, `CHAR:` table |
+| `BleHidKeyboard.*` | BLE HID keyboard + media + mouse + battery |
+| `UsbHidTransport.*` | USB HID keyboard + media + mouse + battery (TinyUSB) |
+| `ActionManager.*` | Events → bindings, turn speed, debug click |
+| `EncoderManager.*` | Quadrature decoding (pin-change interrupt) |
 | `ButtonManager.*` | Debounce, short vs long press |
-| `Buzzer.*` | Non-blocking beep sequencer |
+| `BatteryMonitor.*` | Battery voltage, %, warnings |
+| `Buzzer.*` | Non-blocking beep sequencer with volume |
 | `StatusLed.*` | RGB status indicator |
-| `Queue.*`, `Events.h`, `Types.h`, `Logger.*` | Plumbing |
+| `Queue.*`, `Events.h`, `Types.h`, `Logger.*`, `Version.h` | Plumbing |
 
 ---
 
@@ -233,12 +294,15 @@ transport actually carrying your key presses.
 
 | Symptom | Fix |
 |---|---|
+| Windows: paired but no keys | Remove "SDR Maestro" in Windows Bluetooth settings and pair again (needed once after 0.5.0). Check Device Manager → Human Interface Devices / Keyboards for "HID Keyboard Device". |
+| Brackets type other characters | The PC keyboard layout isn't US — see "Keyboard layout" above |
 | A knob's directions are reversed | Swap `pinA` and `pinB` for that encoder in `Config.h` |
-| One click fires two events | Set `ENCODER_STEPS_PER_DETENT` to 2 |
-| Clicks fire nothing | Set `ENCODER_STEPS_PER_DETENT` to 1 |
-| RGB LED stays dark | Change `RGB_LED_PIN` to 38 |
-| Buzzer is quiet | Use a **passive** piezo, and set `BUZZER_FREQUENCY_HZ` to its marked resonant frequency |
+| One click fires two events | Settings → Encoder steps per click = 2 |
+| Clicks fire nothing | Settings → Encoder steps per click = 1 |
+| RGB LED stays dark | Change `RGB_LED_PIN` to 38 in `Config.h` |
+| Buzzer is quiet | Passive piezo only; sweep the frequency 1800–2000 Hz on the Settings page |
+| Battery % wrong | Measure the cell, then adjust the divider ratio on the Settings page |
 | USB HID does nothing | Tools ▸ USB Mode must be **USB-OTG (TinyUSB)** |
-| Boot loop, `PSRAM chip not found` | PSRAM must be **OPI**, not QSPI |
+| Boot loop, `PSRAM ID read error` | PSRAM must be **OPI**, not QSPI |
 | Boot loop, `invalid header: 0xffffffff` | Flash Mode must be **QIO**, not OPI |
 | Silent boot loop after changing settings | Flash Size must be 16MB; re-upload with Erase All Flash enabled |

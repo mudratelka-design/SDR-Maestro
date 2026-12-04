@@ -1,16 +1,50 @@
 //=============================================================================
 // File: Version.h
-// Commit: 12
-// Version: 0.4.0
+// Commit: 13
+// Version: 0.5.0
 //=============================================================================
 
 #ifndef VERSION_H
 #define VERSION_H
 
 #define PROJECT_NAME        "SDR Maestro"
-#define PROJECT_VERSION     "0.4.0"
-#define PROJECT_COMMIT      "Commit 12"
+#define PROJECT_VERSION     "0.5.0"
+#define PROJECT_COMMIT      "Commit 13"
 
+// Commit 13 changes (v0.5.0):
+//  - Windows 10/11 over BLE: added BLE security (bonding + Secure
+//    Connections, "Just Works" - no PIN) and the keyboard LED output
+//    report. Windows paired before but ignored the key reports. Remove the
+//    device on every host and pair again after flashing.
+//  - Mouse over BLE and USB: left / right / middle (wheel press) / back /
+//    forward buttons, vertical and horizontal wheel (MOUSE:...).
+//  - Macros and combos: a binding is now up to 4 steps ("," = one after
+//    the other, "+" = pressed together: modifiers + up to 3 keys + mouse
+//    buttons + wheel), plus DELAY:ms and MACRO:n. 8 named macros of up to
+//    8 steps each, editable on the new Macros page and usable on any
+//    encoder event of any profile.
+//  - Turn speed per encoder and profile: presses per click, clicks per
+//    press, acceleration; optional "copy to all profiles".
+//  - Battery monitor on GPIO1 (2 x 100k divider): BLE Battery Service
+//    level (PC / phone shows the %), USB battery report, warnings at 50 %
+//    and 15 % (immediate Bluetooth update + buzzer pattern), shown on the
+//    web page.
+//  - Buzzer: default frequency 1880 Hz (LC tank resonance), PWM volume
+//    control, optional debug click on every turn / press (~50 % volume).
+//  - New Settings page: buzzer (frequency, volume, test), debug click,
+//    battery (divider calibration, warning levels), encoder steps per
+//    click, long-press time, key hold time, USB auto-switch, AP timeout
+//    (0 = never), LED brightness. All stored in flash.
+//  - New "Key map - HELP" page: every key, character, media and mouse name
+//    with HID codes.
+//  - Encoders are read in a pin-change interrupt, so no clicks are lost
+//    while a long macro is being sent.
+//  - USB HID uses one custom report descriptor (keyboard + media + mouse +
+//    battery) instead of the core's USBHIDKeyboard class.
+//  - Bindings saved by v0.3 / v0.4 are converted automatically.
+//  - Web page values are now HTML-escaped (CHAR:' used to break the form).
+//  - HidKey / HidMediaKey moved to HidCodes.h/.cpp.
+//
 // Commit 12 changes:
 //  - Web config page: the per-encoder table now lists Turn Left before
 //    Turn Right (columns 2 and 3 swapped, header and input field together

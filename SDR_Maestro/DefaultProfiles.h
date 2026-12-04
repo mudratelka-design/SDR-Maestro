@@ -1,7 +1,7 @@
 //=============================================================================
 // File: DefaultProfiles.h
-// Commit: 12
-// Version: 0.4.0
+// Commit: 13
+// Version: 0.5.0
 //=============================================================================
 
 #ifndef DEFAULT_PROFILES_H
@@ -22,17 +22,22 @@
 class DefaultProfiles
 {
 public:
-    // Fills the four ENCODER_COUNT-long arrays with profile `profile`'s
-    // defaults. Out-of-range indices produce an all-empty layout.
-    static void load(
-        uint8_t profile,
-        KeyAction clockwise[],
-        KeyAction counterClockwise[],
-        KeyAction shortPress[],
-        KeyAction longPress[]);
+    // Fills bindings[encoder][slot] (slot order: see EventSlot in Types.h)
+    // with profile `profile`'s defaults. Out-of-range indices produce an
+    // all-empty layout.
+    static void load(uint8_t profile, Binding bindings[ENCODER_COUNT][EVENTS_PER_ENCODER]);
 
     // Display name shown in the web UI, e.g. "SDR++".
     static const char* name(uint8_t profile);
+
+private:
+    // The layouts below are written per direction, which reads naturally.
+    static void loadInto(
+        uint8_t profile,
+        Binding clockwise[],
+        Binding counterClockwise[],
+        Binding shortPress[],
+        Binding longPress[]);
 };
 
 #endif

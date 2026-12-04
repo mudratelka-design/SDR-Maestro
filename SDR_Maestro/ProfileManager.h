@@ -1,7 +1,7 @@
 //=============================================================================
 // File: ProfileManager.h
-// Commit: 12
-// Version: 0.4.0
+// Commit: 13
+// Version: 0.5.0
 //=============================================================================
 
 #ifndef PROFILE_MANAGER_H
@@ -13,48 +13,49 @@
 #include "Types.h"
 #include "Events.h"
 
-// Holds PROFILE_COUNT independent button layouts (one per supported SDR
-// program - see DefaultProfiles.cpp) and tracks which one is currently
-// active. ActionManager only ever asks for the active profile's bindings
-// via getAction(); the web config UI (WebConfigServer) reads and writes
-// specific profiles by index via getProfileAction() / setProfileActions(),
-// regardless of which one is active.
+// Holds PROFILE_COUNT layouts (one per supported SDR program - see
+// DefaultProfiles.cpp), the per-encoder turn tuning of each, and the
+// shared macro table. Tracks which profile is active.
 class ProfileManager
 {
 public:
     void begin();
 
-    // What the ACTIVE profile says encoder/eventType should do.
-    KeyAction getAction(uint8_t encoder, EventType eventType) const;
-
+    // --- active profile -----------------------------------------------------
     uint8_t activeProfileIndex() const;
     void setActiveProfile(uint8_t profile);
-
-    // Display name for profile [0, PROFILE_COUNT), e.g. "SDR++".
     const char* profileName(uint8_t profile) const;
 
-    // Read/write a specific profile's bindings (not necessarily the active
-    // one) - used by the web config UI.
-    KeyAction getProfileAction(uint8_t profile, uint8_t encoder, EventType eventType) const;
+    // What the ACTIVE profile says encoder/eventType should do.
+    const Binding& getBinding(uint8_t encoder, EventType eventType) const;
+    const EncoderTuning& getTuning(uint8_t encoder) const;
 
-    void setProfileActions(
-        uint8_t profile,
-        const KeyAction clockwise[],
-        const KeyAction counterClockwise[],
-        const KeyAction shortPress[],
-        const KeyAction longPress[]);
+    // --- any profile (web config page) --------------------------------------
+    const Binding& getProfileBinding(uint8_t profile, uint8_t encoder, uint8_t slot) const;
+    const EncoderTuning& getProfileTuning(uint8_t profile, uint8_t encoder) const;
+
+    void setProfile(uint8_t profile,
+                    const Binding bindings[ENCODER_COUNT][EVENTS_PER_ENCODER],
+                    const EncoderTuning tunings[ENCODER_COUNT]);
 
     // Throws away every stored customization for one profile and puts the
-    // compiled-in defaults back (web UI "Reset to defaults" button).
+    // compiled-in defaults back.
     void resetProfileToDefaults(uint8_t profile);
 
+    // --- macros ---------------------------------------------------------------
+    const Macro& getMacro(uint8_t index) const;
+    void setMacros(const Macro macros[MACRO_COUNT]);
+
+    static uint8_t slotFor(EventType eventType); // EVENTS_PER_ENCODER = none
+
 private:
-    KeyAction clockwiseAction[PROFILE_COUNT][ENCODER_COUNT];
-    KeyAction counterClockwiseAction[PROFILE_COUNT][ENCODER_COUNT];
-    KeyAction shortPressAction[PROFILE_COUNT][ENCODER_COUNT];
-    KeyAction longPressAction[PROFILE_COUNT][ENCODER_COUNT];
+    Binding       bindings[PROFILE_COUNT][ENCODER_COUNT][EVENTS_PER_ENCODER];
+    EncoderTuning tunings[PROFILE_COUNT][ENCODER_COUNT];
+    Macro         macros[MACRO_COUNT];
 
     uint8_t activeProfile = 0;
+
+    void loadDefaults(uint8_t profile);
 };
 
 extern ProfileManager ProfileManagerInstance;

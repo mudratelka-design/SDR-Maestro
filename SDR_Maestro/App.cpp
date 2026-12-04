@@ -1,7 +1,7 @@
 //=============================================================================
 // File: App.cpp
-// Commit: 12
-// Version: 0.4.0
+// Commit: 13
+// Version: 0.5.0
 //=============================================================================
 
 #include "App.h"
@@ -22,6 +22,8 @@
 
 #include "Buzzer.h"
 #include "StatusLed.h"
+#include "BatteryMonitor.h"
+#include "Settings.h"
 
 #include "Config.h"
 
@@ -37,10 +39,13 @@ void App::begin()
 
     EventQueue.begin();
 
+    // Flash storage and settings first: the buzzer, LED, encoders and
+    // buttons all read their tunables from Settings.
+    StorageManagerInstance.begin();
+    SettingsInstance.begin();
+
     BuzzerInstance.begin();
     StatusLedInstance.begin();
-
-    StorageManagerInstance.begin();
 
     // Loads every profile: compiled-in defaults from DefaultProfiles.cpp,
     // then overlaid with anything saved from the web config UI.
@@ -53,6 +58,8 @@ void App::begin()
 
     encoderManager.begin();
     buttonManager.begin();
+
+    BatteryMonitorInstance.begin();
 
     runBootProfileSelection();
 
@@ -78,6 +85,8 @@ void App::update()
     ActionManagerInstance.update();
 
     WebConfigServerInstance.update();
+
+    BatteryMonitorInstance.update();
 
     updateStatusIndicators();
 
@@ -111,10 +120,10 @@ void App::updateStatusIndicators()
 
 void App::runBootProfileSelection()
 {
-    char msg[112];
+    char msg[160];
     snprintf(msg, sizeof(msg),
-             "Boot profile window open for %lu ms - short-press encoder N for profile N, "
-             "long-press for profile N+5.",
+             "Boot profile window open for %lu ms - short-press encoder N for profile N-1, "
+             "long-press encoder 1-2 for profile 5-6.",
              static_cast<unsigned long>(BOOT_PROFILE_SELECT_WINDOW_MS));
     LoggerInstance.info(msg);
 

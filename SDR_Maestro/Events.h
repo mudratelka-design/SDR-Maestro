@@ -1,7 +1,7 @@
 //=============================================================================
 // File: Events.h
-// Commit: 9
-// Version: 0.2.0
+// Commit: 13
+// Version: 0.5.0
 //=============================================================================
 
 #ifndef EVENTS_H
@@ -18,7 +18,7 @@ enum class EventType : uint8_t
 
     ButtonPressed,      // short press (released before the long-press threshold)
     ButtonReleased,     // raw release edge, currently unused by any profile
-    ButtonLongPressed   // held past BUTTON_LONG_PRESS_MS
+    ButtonLongPressed   // held past the long-press time
 };
 
 struct Event
@@ -28,6 +28,8 @@ struct Event
     uint8_t encoder = 0;
 
     int32_t value = 0;
+
+    uint32_t time = 0;   // millis() when the event happened
 };
 
 #endif

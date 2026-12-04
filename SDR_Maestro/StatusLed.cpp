@@ -1,12 +1,13 @@
 //=============================================================================
 // File: StatusLed.cpp
-// Commit: 12
-// Version: 0.4.0
+// Commit: 13
+// Version: 0.5.0
 //=============================================================================
 
 #include "StatusLed.h"
 
 #include "Config.h"
+#include "Settings.h"
 
 StatusLed StatusLedInstance;
 
@@ -63,27 +64,27 @@ void StatusLed::update(bool usbConnected, bool bleConnected, bool apActive, bool
         blinkPhase = !blinkPhase;
     }
 
-    const uint8_t level = RGB_LED_BRIGHTNESS;
-    const uint8_t blink = blinkPhase ? RGB_LED_BRIGHTNESS : 0;
+    const uint8_t level = SettingsInstance.get().ledBrightness;
+    const uint8_t blink = blinkPhase ? level : 0;
 
     if (usbConnected)
     {
-        show(blink, 0, 0);                 // status 5: red, blinking
+        show(blink, 0, 0);                 // priority 1: red, blinking
     }
     else if (bleConnected)
     {
-        show(0, 0, level);                 // status 4: blue, steady
+        show(0, 0, level);                 // priority 2: blue, steady
     }
     else if (apActive && apClientConnected)
     {
-        show(0, level, 0);                 // status 2: green, steady
+        show(0, level, 0);                 // priority 3: green, steady
     }
     else if (apActive)
     {
-        show(0, blink, 0);                 // status 1: green, blinking
+        show(0, blink, 0);                 // priority 4: green, blinking
     }
     else
     {
-        show(0, 0, blink);                 // status 3: blue, blinking
+        show(0, 0, blink);                 // priority 5: blue, blinking
     }
 }

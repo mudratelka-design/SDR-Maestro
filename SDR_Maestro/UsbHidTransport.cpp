@@ -1,7 +1,7 @@
 //=============================================================================
 // File: UsbHidTransport.cpp
-// Commit: 12
-// Version: 0.4.0
+// Commit: 13
+// Version: 0.5.0
 //=============================================================================
 
 #include "UsbHidTransport.h"
@@ -9,13 +9,84 @@
 #if SDR_MAESTRO_USB_HID_SUPPORTED
 
 #include <USB.h>
-#include <USBHIDKeyboard.h>
-#include <USBHIDConsumerControl.h>
+#include <USBHID.h>
+
+#include "HidCodes.h"
 
 namespace
 {
-    USBHIDKeyboard        usbKeyboard;
-    USBHIDConsumerControl usbConsumer;
+    // Same layout as the BLE report map (BleHidKeyboard.cpp), plus a
+    // battery-strength input report (Generic Device Controls page) inside
+    // the consumer collection. Linux shows that as the device's battery;
+    // Windows and Android ignore it over USB (they show BLE battery only).
+    const uint8_t USB_REPORT_DESCRIPTOR[] =
+    {
+        // ---- Keyboard ------------------------------------------------------
+        0x05, 0x01, 0x09, 0x06, 0xA1, 0x01,
+        0x85, HidReportId::KEYBOARD,
+        0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01,
+        0x75, 0x01, 0x95, 0x08, 0x81, 0x02,             // modifiers
+        0x95, 0x01, 0x75, 0x08, 0x81, 0x01,             // reserved
+        0x95, 0x05, 0x75, 0x01, 0x05, 0x08, 0x19, 0x01, 0x29, 0x05,
+        0x91, 0x02,                                     // LEDs (output)
+        0x95, 0x01, 0x75, 0x03, 0x91, 0x01,             // LED padding
+        0x95, 0x06, 0x75, 0x08, 0x15, 0x00, 0x26, 0xFF, 0x00,
+        0x05, 0x07, 0x19, 0x00, 0x29, 0xFF, 0x81, 0x00, // 6 key slots
+        0xC0,
+
+        // ---- Consumer control + battery ------------------------------------
+        0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01,
+        0x85, HidReportId::CONSUMER,
+        0x15, 0x00, 0x26, 0xFF, 0x03, 0x19, 0x00, 0x2A, 0xFF, 0x03,
+        0x75, 0x10, 0x95, 0x01, 0x81, 0x00,
+        0x85, HidReportId::BATTERY,
+        0x05, 0x06,                                     // USAGE_PAGE (Generic Device Controls)
+        0x09, 0x20,                                     // USAGE (Battery Strength)
+        0x15, 0x00, 0x25, 0x64,                         // 0..100 %
+        0x75, 0x08, 0x95, 0x01, 0x81, 0x02,
+        0xC0,
+
+        // ---- Mouse ---------------------------------------------------------
+        0x05, 0x01, 0x09, 0x02, 0xA1, 0x01,
+        0x85, HidReportId::MOUSE,
+        0x09, 0x01, 0xA1, 0x00,
+        0x05, 0x09, 0x19, 0x01, 0x29, 0x05, 0x15, 0x00, 0x25, 0x01,
+        0x95, 0x05, 0x75, 0x01, 0x81, 0x02,             // 5 buttons
+        0x95, 0x01, 0x75, 0x03, 0x81, 0x03,             // padding
+        0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38,
+        0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x03, 0x81, 0x06, // X, Y, wheel
+        0x05, 0x0C, 0x0A, 0x38, 0x02,
+        0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x01, 0x81, 0x06, // AC Pan
+        0xC0,
+        0xC0
+    };
+
+    USBHID usbHid;
+
+    class MaestroUsbDevice : public USBHIDDevice
+    {
+    public:
+        MaestroUsbDevice()
+        {
+            static bool registered = false;
+            if (!registered)
+            {
+                registered = true;
+                USBHID::addDevice(this, sizeof(USB_REPORT_DESCRIPTOR));
+            }
+        }
+
+        uint16_t _onGetDescriptor(uint8_t* buffer) override
+        {
+            memcpy(buffer, USB_REPORT_DESCRIPTOR, sizeof(USB_REPORT_DESCRIPTOR));
+            return sizeof(USB_REPORT_DESCRIPTOR);
+        }
+
+        // Keyboard LED state from the host (Caps Lock etc.) - not used.
+        void _onOutput(uint8_t /*reportId*/, const uint8_t* /*buffer*/, uint16_t /*len*/) override {}
+    };
+
+    MaestroUsbDevice usbDevice;
 
     volatile bool usbHostAttached = false;
 
@@ -42,6 +113,14 @@ namespace
                 break;
         }
     }
+
+    void send(uint8_t reportId, const void* data, size_t len)
+    {
+        if (usbHid.ready())
+        {
+            usbHid.SendReport(reportId, data, len);
+        }
+    }
 }
 
 void UsbHidTransport::begin()
@@ -53,8 +132,7 @@ void UsbHidTransport::begin()
 
     USB.onEvent(usbEventCallback);
 
-    usbKeyboard.begin();
-    usbConsumer.begin();
+    usbHid.begin();
 
     USB.productName("SDR Maestro");
     USB.manufacturerName("mudratelka-design");
@@ -73,51 +151,55 @@ bool UsbHidTransport::isConnected() const
     return started && usbHostAttached;
 }
 
-void UsbHidTransport::sendKey(uint8_t keyCode, uint8_t modifier)
+void UsbHidTransport::sendKeyboard(uint8_t modifiers, const uint8_t keys[6])
 {
     if (!isConnected())
     {
         return;
     }
 
-    // USBHIDKeyboard::write() takes ASCII and runs it through its own
-    // US-layout table, so it cannot express PAGE_UP, F7 or any other
-    // non-printing key. press() can, via the offset convention the
-    // Arduino Keyboard API has used for years and which the ESP32 core
-    // inherits verbatim:
-    //
-    //     press(0x80 + n)      -> sets modifier bit n
-    //                             (0=LCTRL 1=LSHIFT 2=LALT 3=LGUI
-    //                              4=RCTRL 5=RSHIFT 6=RALT 7=RGUI)
-    //     press(0x88 + code)   -> presses raw HID usage `code`
-    //
-    // Every key this project can bind is below 0x77, so it fits.
-
-    for (uint8_t bit = 0; bit < 8; bit++)
-    {
-        if (modifier & (1 << bit))
-        {
-            usbKeyboard.press(static_cast<uint8_t>(0x80 + bit));
-        }
-    }
-
-    usbKeyboard.press(static_cast<uint8_t>(0x88 + keyCode));
-
-    delay(8); // let the host register press-then-release as two events
-
-    usbKeyboard.releaseAll();
+    const uint8_t report[8] = { modifiers, 0, keys[0], keys[1], keys[2], keys[3], keys[4], keys[5] };
+    send(HidReportId::KEYBOARD, report, sizeof(report));
 }
 
-void UsbHidTransport::sendMediaKey(uint8_t usageCode)
+void UsbHidTransport::sendConsumer(uint16_t usage)
 {
     if (!isConnected())
     {
         return;
     }
 
-    usbConsumer.press(usageCode);
-    delay(8);
-    usbConsumer.release();
+    const uint8_t report[2] = { static_cast<uint8_t>(usage & 0xFF), static_cast<uint8_t>(usage >> 8) };
+    send(HidReportId::CONSUMER, report, sizeof(report));
+}
+
+void UsbHidTransport::sendMouse(uint8_t buttons, int8_t x, int8_t y, int8_t wheel, int8_t pan)
+{
+    if (!isConnected())
+    {
+        return;
+    }
+
+    const uint8_t report[5] =
+    {
+        buttons,
+        static_cast<uint8_t>(x),
+        static_cast<uint8_t>(y),
+        static_cast<uint8_t>(wheel),
+        static_cast<uint8_t>(pan)
+    };
+    send(HidReportId::MOUSE, report, sizeof(report));
+}
+
+void UsbHidTransport::setBatteryLevel(uint8_t percent)
+{
+    if (!isConnected())
+    {
+        return;
+    }
+
+    const uint8_t report[1] = { percent > 100 ? static_cast<uint8_t>(100) : percent };
+    send(HidReportId::BATTERY, report, sizeof(report));
 }
 
 #else // ---------------------------------------------------------------------
@@ -138,11 +220,19 @@ bool UsbHidTransport::isConnected() const
     return false;
 }
 
-void UsbHidTransport::sendKey(uint8_t /*keyCode*/, uint8_t /*modifier*/)
+void UsbHidTransport::sendKeyboard(uint8_t /*modifiers*/, const uint8_t /*keys*/[6])
 {
 }
 
-void UsbHidTransport::sendMediaKey(uint8_t /*usageCode*/)
+void UsbHidTransport::sendConsumer(uint16_t /*usage*/)
+{
+}
+
+void UsbHidTransport::sendMouse(uint8_t /*buttons*/, int8_t /*x*/, int8_t /*y*/, int8_t /*wheel*/, int8_t /*pan*/)
+{
+}
+
+void UsbHidTransport::setBatteryLevel(uint8_t /*percent*/)
 {
 }
 

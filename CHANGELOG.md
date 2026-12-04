@@ -110,3 +110,52 @@
 - Repository cleanup: all sketch files moved into the `SDR_Maestro/`
   folder so Arduino IDE can open it directly; `README.md`, `CHANGELOG.md`,
   `LICENSE` and `CLAUDE.md` stay in the repository root.
+
+## Commit 13 (v0.5.0)
+
+### Fixed
+- **Windows 10/11 over BLE: paired but sent no keystrokes.** The ESP32 core
+  starts its BLE stack with bonding switched off (`sm_bonding = 0`);
+  Windows needs a bonded, encrypted link before it accepts HID reports.
+  Now: bonding + Secure Connections, "Just Works" (no PIN), plus the
+  standard keyboard LED output report. Re-pair once after flashing.
+- Web page values are HTML-escaped (`CHAR:'` used to break the form).
+
+### Added
+- Mouse over BLE and USB: `MOUSE:LEFT RIGHT MIDDLE BACK FORWARD`,
+  `MOUSE:WHEEL_UP WHEEL_DOWN WHEEL_LEFT WHEEL_RIGHT`.
+- Combos and sequences: `+` = pressed together (modifiers, up to 3 keys,
+  mouse buttons, wheel), `,` = one after the other (up to 4 steps per
+  binding), `DELAY:ms`.
+- 8 named macros (up to 8 steps each), new Macros page, `MACRO:n` on any
+  encoder event of any profile.
+- Turn speed per encoder and profile: presses per click (×1–×20), clicks
+  per press (1–10), acceleration; "copy to all profiles".
+- Battery monitor on GPIO1 (2 × 100 kΩ): BLE Battery Service level,
+  USB battery report, warnings at 50 % and 15 % (Bluetooth update + beeps),
+  shown on the web page.
+- Settings page (stored in flash): buzzer on/off, frequency, volume, test
+  beep; debug click on every turn/press (default volume 50 %); battery
+  on/off, divider calibration, warning levels, warning beep; encoder steps
+  per click; long-press time; key hold time; USB auto-switch; AP timeout
+  (0 = never); LED brightness; factory reset.
+- "Key map – HELP" page: all key, character, media, mouse and modifier
+  names with HID codes, syntax and examples, keyboard-layout note.
+- More key names: F13–F24, numeric keypad, `MENU`, `NUM_LOCK`, `QUOTE`,
+  letters/digits as `KEY:A` / `KEY:7`, bare names (`TAB` = `KEY:TAB`) and
+  aliases (`UP`, `PGUP`, `ESCAPE`, `WIN`, …). More media keys (16-bit
+  usages: brightness, calculator, browser keys, …).
+
+### Changed
+- Buzzer default frequency 4000 → **1880 Hz** (LC tank resonance); PWM
+  volume control instead of `tone()`.
+- Encoders decoded in a pin-change interrupt — no lost clicks while a long
+  macro is being sent.
+- USB HID: one custom report descriptor (keyboard + media + mouse +
+  battery) instead of the core's `USBHIDKeyboard` / `USBHIDConsumerControl`.
+- Storage: one flash blob per profile (bindings + turn speed), plus
+  `macros` and `settings`. Bindings saved by v0.3/v0.4 are converted
+  automatically.
+- `HidKey` / `HidMediaKey` moved from `BleHidKeyboard.h` to `HidCodes.h`.
+- Partition scheme recommendation: "Huge APP (3MB No OTA/1MB SPIFFS)"
+  (core 3.3.13 has no "Maximum APP" for ESP32S3 Dev Module).
